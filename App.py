@@ -1,7 +1,9 @@
 import os
+import io
 from datetime import date
-from flask import Flask, request, redirect, url_for, render_template_string
+from flask import Flask, request, redirect, url_for, render_template_string, send_file
 from supabase import create_client
+from docx import Document
 
 app = Flask(__name__)
 url = os.environ.get("SUPABASE_URL", "")
@@ -18,12 +20,13 @@ HTML = """
   <style>
     body { font-family: sans-serif; max-width: 900px; margin: 20px auto; padding: 0 15px; color: #222; }
     input, select, textarea { padding: 7px; border: 1px solid #bbb; border-radius: 4px; font-family: inherit; }
-    button { padding: 7px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; background: #f4f4f4; }
+    button, .btn { padding: 7px 12px; cursor: pointer; border-radius: 4px; border: 1px solid #888; background: #f4f4f4; text-decoration: none; color: #222; font-size: 14px; display: inline-block; }
     button.primary { background: #1a73e8; color: white; border-color: #1a73e8; }
+    .btn-word { background: #185abd; color: white; border-color: #185abd; }
     button.danger { background: #d93025; color: white; border-color: #d93025; padding: 4px 8px; font-size: 12px; }
     .card { border: 1px solid #ccc; padding: 12px; margin-bottom: 10px; border-radius: 6px; }
     .box { background: #f9f9f9; border: 1px solid #ddd; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; align-items: center; }
     .badge { background: #e8f0fe; color: #1967d2; padding: 2px 7px; border-radius: 4px; font-size: 12px; font-weight: bold; }
   </style>
 </head>
@@ -65,6 +68,7 @@ HTML = """
       <option value="Ley 32069" {% if norma=='Ley 32069' %}selected{% endif %}>Ley 32069</option>
     </select>
     <button type="submit">Buscar</button>
+    <a href="{{ url_for('exportar_word', q=q, norma=norma) }}" class="btn btn-word">Exportar a Word (.docx)</a>
   </form>
   <hr>
 
@@ -91,6 +95,14 @@ HTML = """
 </html>
 """
 
+def obtener_filas(q, norma):
+    query = sb.table("funciones_residente").select("*").order("fecha", desc=True).order("id", desc=True)
+    if norma:
+        query = query.eq("norma", norma)
+    if q:
+        query = query.or_(f"tema.ilike.%{q}%,detalle.ilike.%{q}%,articulo.ilike.%{q}%")
+    return query.execute().data
+
 @app.route("/")
 def index():
     if not sb:
@@ -105,13 +117,45 @@ def index():
         if res_edit:
             edit_item = res_edit[0]
 
-    query = sb.table("funciones_residente").select("*").order("fecha", desc=True).order("id", desc=True)
-    if norma:
-        query = query.eq("norma", norma)
-    if q:
-        query = query.or_(f"tema.ilike.%{q}%,detalle.ilike.%{q}%,articulo.ilike.%{q}%")
-    filas = query.execute().data
+    filas = obtener_filas(q, norma)
     return render_template_string(HTML, filas=filas, q=q, norma=norma, edit_item=edit_item, hoy=date.today().isoformat())
+
+@app.route("/exportar-word")
+def exportar_word():
+    if not sb:
+        return "Faltan variables SUPABASE_URL o SUPABASE_KEY"
+    q = request.args.get("q", "").strip()
+    norma = request.args.get("norma", "").strip()
+    filas = obtener_filas(q, norma)
+
+    doc = Document()
+    doc.add_heading("REPORTE DE OBSERVACIONES Y NORMATIVA - RESIDENTE DE OBRA", level=1)
+    doc.add_paragraph(f"Fecha de emision: {date.today().isoformat()} | Filtro: {norma if norma else 'Todas las categorias'}")
+
+    tabla = doc.add_table(rows=1, cols=4)
+    tabla.style = "Table Grid"
+    hdr = tabla.rows[0].cells
+    hdr[0].text = "Fecha"
+    hdr[1].text = "Categoria / Ref."
+    hdr[2].text = "Tema / Hecho"
+    hdr[3].text = "Detalle y Sustento"
+
+    for r in filas:
+        row = tabla.add_row().cells
+        row[0].text = str(r.get("fecha") or "")
+        row[1].text = f"{r.get('norma', '')}\n({r.get('articulo', '')})"
+        row[2].text = str(r.get("tema", ""))
+        row[3].text = str(r.get("detalle", ""))
+
+    buffer = io.BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name=f"Descargos_Residente_{date.today().isoformat()}.docx",
+        mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
 
 @app.route("/guardar", methods=["POST"])
 def guardar():
