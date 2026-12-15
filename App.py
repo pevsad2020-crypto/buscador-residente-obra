@@ -28,7 +28,6 @@ HTML = """
 <body>
   <h2>Funciones del Residente de Obra (Peru)</h2>
 
-  <!-- Formulario para Agregar o Editar -->
   <div class="box">
     <strong>{{ 'Editar registro #' ~ edit_item.id if edit_item else 'Agregar nuevo articulo / observacion' }}</strong>
     <form method="post" action="{{ url_for('guardar') }}" style="margin-top:10px;">
@@ -50,7 +49,6 @@ HTML = """
     </form>
   </div>
 
-  <!-- Buscador -->
   <form method="get" class="row">
     <input name="q" value="{{q}}" placeholder="Buscar por tema, articulo o palabra..." style="flex:1;">
     <select name="norma">
@@ -63,7 +61,6 @@ HTML = """
   </form>
   <hr>
 
-  <!-- Lista de resultados -->
   {% for r in filas %}
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
