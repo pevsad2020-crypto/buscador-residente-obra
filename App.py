@@ -3,8 +3,8 @@ from flask import Flask, request, render_template_string
 from supabase import create_client
 
 app = Flask(__name__)
-url = os.environ.get("https://xlucdrsttzaxcgmnrctg.supabase.co", "")
-key = os.environ.get("sb_publishable_w5MJ6Jl3NyCG3RPwHNO50w_l_V3422x", "")
+url = os.environ.get("SUPABASE_URL", "")
+key = os.environ.get("SUPABASE_KEY", "")
 sb = create_client(url, key) if url and key else None
 
 HTML = """
